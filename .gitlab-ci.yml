@@ -1,0 +1,55 @@
+stages:
+  - build
+  - deploy
+
+build_vite:
+  stage: build
+  image: node:22
+  before_script:
+    # Enable Corepack
+    - corepack enable
+    # Set Yarn version to Berry (Yarn 4)
+    - yarn set version stable
+  script:
+    - yarn install # Install dependencies using Yarn
+    - yarn build # Run the Vite production build script
+  artifacts:
+    paths:
+      - ./dist # Retain Vite's output directory for deployment
+    expire_in: 1 hour # Retain artifacts for a limited duration
+  only:
+    - main # Run builds only on staging and main branches
+
+deploy s3:
+  stage: deploy
+  image:
+    name: amazon/aws-cli:latest
+    entrypoint:
+      - '/usr/bin/env'
+  script:
+    # Sync built files to staging S3 bucket
+    - aws s3 sync ./dist s3://staging-bookstore-internship --delete --acl private
+    # Invalidate CloudFront cache for staging environment
+    - aws cloudfront create-invalidation --distribution-id $STAGING_CLOUDFRONT_DISTRIBUTION_ID --paths "/*"
+  only:
+    - main
+# Alternative approach - had to abandon b/c EPAM marked it as a security risk?!?!?!
+# Leaving it here for educational purposes
+
+# deploy s3:
+#   stage: deploy
+#   image:
+#     name: amazon/aws-cli:latest
+#     entrypoint:
+#       - '/usr/bin/env'
+#   id_tokens:
+#     OIDC_TOKEN:
+#       aud: https://git.epam.com
+#   script:
+#     - *assume_role
+#     # Sync built files to staging S3 bucket
+#     - aws s3 sync ./dist s3://staging-bookstore-internship --delete --acl private
+#     # Invalidate CloudFront cache for staging environment
+#     - aws cloudfront create-invalidation --distribution-id $STAGING_CLOUDFRONT_DISTRIBUTION_ID --paths "/*"
+#   only:
+#     - main
